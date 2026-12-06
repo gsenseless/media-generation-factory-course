@@ -274,7 +274,8 @@ def generate(args: argparse.Namespace) -> int:
 
 
 def estimate(args: argparse.Namespace) -> int:
-    cities = read_cities(args.cities)
+    if args.n_cities <= 0:
+        raise PostcardError("--n-cities must be a positive integer.")
     if not math.isfinite(args.seconds_per_image) or args.seconds_per_image <= 0:
         raise PostcardError("--seconds-per-image must be a finite value greater than zero.")
     if not math.isfinite(args.hourly_rate_usd) or args.hourly_rate_usd <= 0:
@@ -282,10 +283,10 @@ def estimate(args: argparse.Namespace) -> int:
     if not math.isfinite(args.startup_minutes) or args.startup_minutes < 0:
         raise PostcardError("--startup-minutes must be a finite nonnegative value.")
 
-    generation_seconds = len(cities) * args.seconds_per_image
+    generation_seconds = args.n_cities * args.seconds_per_image
     estimated_seconds = generation_seconds + args.startup_minutes * 60
     estimated_cost = estimated_seconds / 3600 * args.hourly_rate_usd
-    print(f"Images: {len(cities)}")
+    print(f"Images: {args.n_cities}")
     print(f"Estimated image-generation time: {generation_seconds:.1f} seconds")
     print(f"Startup allowance: {args.startup_minutes:.1f} minutes")
     print(f"Estimated cost: ${estimated_cost:.4f} USD")
@@ -308,7 +309,7 @@ def build_parser() -> argparse.ArgumentParser:
     generate_parser.set_defaults(handler=generate)
 
     estimate_parser = subparsers.add_parser("estimate", help="estimate generation GPU cost")
-    estimate_parser.add_argument("--cities", type=Path, default=DEFAULT_CITIES)
+    estimate_parser.add_argument("--n-cities", type=int, default=1000)
     estimate_parser.add_argument("--seconds-per-image", type=float, required=True)
     estimate_parser.add_argument("--hourly-rate-usd", type=float, required=True)
     estimate_parser.add_argument("--startup-minutes", type=float, default=0)

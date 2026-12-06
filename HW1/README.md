@@ -39,13 +39,13 @@ To estimate generation GPU cost, use the expected average request duration and t
 
 ```bash
 uv run python HW1/postcards.py estimate \
-  --cities HW1/cities.example.txt \
+  --n-cities 1000 \
   --seconds-per-image 60 \
   --hourly-rate-usd 1.00 \
   --startup-minutes 5
 ```
 
-The estimate includes the specified startup time and image-generation time only. It excludes idle time and is not a billing quote; preemptible capacity can be interrupted, and prices may change. Measured request durations are recorded for each run.
+`--n-cities` defaults to 1000. The estimate includes the specified startup time and image-generation time only. It excludes idle time and is not a billing quote; preemptible capacity can be interrupted, and prices may change. Measured request durations are recorded for each run.
 
 **Important:** finishing or failing the script does not stop or delete the Endpoint. Stop/delete it in Nebius when finished to prevent further charges, and check **Billing → Usage** afterward. Follow [Nebius Endpoint cleanup guidance](https://docs.nebius.com/serverless/endpoints/manage#how-to-delete-an-endpoint).
 
