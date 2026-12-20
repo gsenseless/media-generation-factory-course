@@ -1,0 +1,15 @@
+[project]
+name = "hw2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "boto3>=1.45.5",
+    "jupyter>=1.1.1",
+    "nebius-serverless>=0.3.0",
+    "pillow>=13.0.0",
+    "pydantic-ai>=2.80.0",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
