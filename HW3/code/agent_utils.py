@@ -11,18 +11,20 @@ import os
 from pathlib import Path
 
 from pydantic_ai.messages import FunctionToolCallEvent
+from pydantic_ai.profiles import ModelProfileSpec
 
 MODEL_NAME = "zai-org/GLM-5.3-Flash"  # the model from 2.2
 FALLBACK_NAMES = ("MiniMaxAI/MiniMax-M3.1-Flash", "nvidia/Nemotron-3.5-Super-VL")
 
 
-def token_factory_model(model_name: str):
+def token_factory_model(model_name: str, *, profile: ModelProfileSpec | None = None):
     """One model on Nebius Token Factory, with no fallback: every answer comes from this model."""
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.openai import OpenAIProvider
 
     return OpenAIChatModel(
         model_name=model_name,
+        profile=profile,
         provider=OpenAIProvider(
             base_url="https://api.tokenfactory.nebius.com/v1/",
             api_key=os.environ["NEBIUS_API_KEY"],

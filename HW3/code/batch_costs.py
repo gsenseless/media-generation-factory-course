@@ -42,7 +42,7 @@ type PictureVerdict = Literal["PASS", "RETRY", "WEAK", "UNPARSEABLE", "MISSING",
 
 
 class PictureReview(BaseModel):
-    """A child's draft, validation result and judge usage for one Job attempt."""
+    """An order's draft, validation result and judge usage for one Job attempt."""
 
     id: str
     name: str
@@ -97,16 +97,17 @@ class SetupSummary(BaseModel):
     usd_per_accepted: float | None
 
 
-def split_kids(kids: list[Order], size: int) -> list[list[Order]]:
-    """Split the ordered list of children into shards of at most size records."""
-    return [kids[start : start + size] for start in range(0, len(kids), size)]
+def split_orders(orders: list[Order], size: int) -> list[list[Order]]:
+    """Split the ordered list into shards of at most size records."""
+    return [orders[start : start + size] for start in range(0, len(orders), size)]
 
 
-def picture_brief(kid: Order) -> str:
+def picture_brief(order: Order) -> str:
     return (
-        f"Christmas illustration for a child aged {kid['age']}. Scene: {kid['prompt']}\n"
-        f"Must show: {kid['wishlist']}\n"
-        "Must not show: people, faces, lettering, signatures, logos or brand names."
+        f"Travel illustration for {order['country_name']}.\n"
+        f"Audience: {order['audience_type']}. Scene: {order['prompt']}\n"
+        f"Must show: {order['visual_checklist']}.\n"
+        "Must not show: lettering, labels, maps, logos, signatures, watermarks, or people."
     )
 
 
@@ -127,9 +128,9 @@ def run_jobs(
     jobs = {}
     for start in range(0, len(groups), parallel):
         wave = {}
-        for index, children in enumerate(groups[start : start + parallel], start=start + 1):
+        for index, orders in enumerate(groups[start : start + parallel], start=start + 1):
             name = f"{label}-{index:02d}"
-            wave[name] = batch.submit(name, children)
+            wave[name] = batch.submit(name, orders)
         states = wait_for_jobs(wave)
         for name, job_id in wave.items():
             job = job_info(job_id)
@@ -154,17 +155,17 @@ def run_jobs(
 def retry_one_missing(
     batch: SpotBatch, groups: list[list[Order]], jobs: dict[str, JobTiming], label: str
 ) -> tuple[list[list[Order]], dict[str, JobTiming]]:
-    """Retry at most one missing picture in the one-child setup; larger shards get no retry."""
-    for index, children in enumerate(groups, 1):
+    """Retry at most one missing picture in the single-order setup."""
+    for index, orders in enumerate(groups, 1):
         name = f"{label}-{index:02d}"
         if jobs[name]["state"] == "COMPLETED":
             continue
-        kid = children[0]
+        order = orders[0]
         try:
-            batch.image(name, kid["id"]).close()
+            batch.image(name, order["id"]).close()
         except (OSError, ValueError):
-            print(f"Retrying {kid['name']}, whose Job stopped before saving a usable picture.")
-            return [children], run_jobs(batch, [children], f"{label}-retry", parallel=1)
+            print(f"Retrying {order['country_name']}, whose Job stopped before saving a usable picture.")
+            return [orders], run_jobs(batch, [orders], f"{label}-retry", parallel=1)
     return [], {}
 
 
@@ -181,17 +182,17 @@ async def review_picture(
     batch: SpotBatch,
     name: str,
     job_id: str,
-    kid: Order,
+    order: Order,
     judge: Agent,
     *,
     brief: str | None = None,
 ) -> dict[str, Any]:
-    """Review a saved PNG against the supplied brief, or the lesson's Christmas brief."""
+    """Review a saved PNG against the supplied brief, or the country order's brief."""
     if brief is not None and not brief.strip():
         raise ValueError("Give the judge a non-empty brief.")
-    child = kid["id"]
-    key = f"{batch.prefix}/{name}/cards/{child}/illustration.png"
-    review = PictureReview(id=child, name=kid["name"], job_id=job_id, key=key)
+    order_id = order["id"]
+    key = f"{batch.prefix}/{name}/cards/{order_id}/illustration.png"
+    review = PictureReview(id=order_id, name=order["country_name"], job_id=job_id, key=key)
     data = read_object(batch.s3, batch.bucket, key)
     if data is None:
         return review.model_dump(exclude_none=True)
@@ -203,11 +204,11 @@ async def review_picture(
 
     review.image_sha256 = hashlib.sha256(data).hexdigest()
     if brief is None:
-        brief = picture_brief(kid)
+        brief = picture_brief(order)
     identity = hashlib.sha256(
         data + brief.encode() + VISION_MODEL.encode() + INSTRUCTIONS.encode()
     ).hexdigest()
-    folder = batch.folder / "reviews" / name / child
+    folder = batch.folder / "reviews" / name / order_id
     result_file = folder / f"{identity}.json"
     if result_file.exists():
         return {**review.model_dump(exclude_none=True), **json.loads(result_file.read_text())}
@@ -215,7 +216,7 @@ async def review_picture(
     folder.mkdir(parents=True, exist_ok=True)
     png = folder / "illustration.png"
     png.write_bytes(data)
-    trace = TRACES / job_id / child / f"{identity}.jsonl"
+    trace = TRACES / job_id / order_id / f"{identity}.jsonl"
     verdict = await review_once(judge, brief, data, trace)
     result = {**review.model_dump(exclude_none=True), **verdict}
     write_json(result_file, result)
@@ -249,7 +250,7 @@ async def score_setup(
 ) -> list[ScoredJob]:
     """Keep incomplete Jobs in the spend and judge every usable PNG they produced."""
     runs = []
-    for index, children in enumerate(groups, start=1):
+    for index, orders in enumerate(groups, start=1):
         name = f"{label}-{index:02d}"
         timing = terminal_timing(jobs[name])
         end = datetime.fromisoformat(timing["finished"] or timing["observed"])
@@ -266,8 +267,8 @@ async def score_setup(
         elif timing.get("failed_at_startup"):
             startup, draw = seconds, 0.0
         records = []
-        for kid in children:
-            records.append(await review_picture(batch, name, timing["id"], kid, judge))
+        for order in orders:
+            records.append(await review_picture(batch, name, timing["id"], order, judge))
         runs.append(
             {
                 **timing,
@@ -345,24 +346,24 @@ def save_comparison(
 
 
 def show_examples(
-    kids: list[Order], batch: SpotBatch | None = None, *, folder: Path | None = None
+    orders: list[Order], batch: SpotBatch | None = None, *, folder: Path | None = None
 ) -> None:
-    """Show two children from the first five-child Job."""
+    """Show country illustrations from the first five-order Job."""
     import matplotlib.pyplot as plt
 
-    _, axes = plt.subplots(1, len(kids), figsize=(6, 3), layout="constrained", squeeze=False)
+    _, axes = plt.subplots(1, len(orders), figsize=(6, 3), layout="constrained", squeeze=False)
     assets = Path(__file__).resolve().parent.parent / "assets" / "batch-costs"
-    for ax, kid in zip(axes[0], kids, strict=True):
-        ax.set_title(f"{kid['name']} wants {kid['wishlist']}", fontsize=11)
+    for ax, order in zip(axes[0], orders, strict=True):
+        ax.set_title(f"{order['country_name']}: {order['audience_type']}", fontsize=11)
         ax.axis("off")
         try:
             if batch:
-                picture = batch.image("five-01", kid["id"])
+                picture = batch.image("five-01", order["id"])
             elif folder is None or folder.resolve() == assets:
-                picture = Image.open(assets / f"{kid['id']}.jpg")
+                picture = Image.open(assets / f"{order['id']}.jpg")
             else:
                 picture = Image.open(
-                    folder / "reviews" / "five-01" / kid["id"] / "illustration.png"
+                    folder / "reviews" / "five-01" / order["id"] / "illustration.png"
                 )
         except (OSError, ValueError):
             ax.text(0.5, 0.5, "Picture unavailable", ha="center")
@@ -443,7 +444,7 @@ def comparison_table(report: dict[str, Any]) -> Markdown:
         ("Total, USD", "total_usd", ".4f"),
         ("**USD per accepted picture**", "usd_per_accepted", ".4f"),
     ]
-    lines = ["| | 1 child / Job | 5 children / Job | 25 children / Job |", "|---|---:|---:|---:|"]
+    lines = ["| | 1 order / Job | 5 orders / Job | 25 orders / Job |", "|---|---:|---:|---:|"]
     for title, key, spec in fields:
         row = [title]
         for label in ("one", "five", "all"):

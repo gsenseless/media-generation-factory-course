@@ -2,18 +2,17 @@
 
 import json
 import os
-import sys
 from pathlib import Path
 from typing import Literal
 
 from dotenv import dotenv_values
 from pydantic import BaseModel, model_validator
 from pydantic_ai import Agent, BinaryContent, PromptedOutput, RunUsage, UnexpectedModelBehavior
+from pydantic_ai.profiles.openai import OpenAIModelProfile
 
-MODULE2_CODE = Path(__file__).resolve().parents[2] / "02-multi-agent-media-workflows" / "code"
-sys.path.insert(0, str(MODULE2_CODE))
-from agent_utils import token_factory_model  # noqa: E402
+from agent_utils import token_factory_model
 
+ENV_FILE = Path(__file__).resolve().with_name(".env")
 TRACES = Path(__file__).resolve().parent / "runs" / "judge"
 VISION_MODEL = "google/gemma-3-27b-it"
 INSTRUCTIONS = (
@@ -46,12 +45,18 @@ class LLMPrice(BaseModel):
 
 
 def judge_model():
-    key = dotenv_values(MODULE2_CODE / ".env").get("NEBIUS_API_KEY")
+    key = dotenv_values(ENV_FILE).get("NEBIUS_API_KEY")
     if key:
         os.environ["NEBIUS_API_KEY"] = key
     elif not os.getenv("NEBIUS_API_KEY"):
-        raise ValueError("Set NEBIUS_API_KEY in Module 2 code/.env or in your environment.")
-    return token_factory_model(VISION_MODEL)
+        raise ValueError("Set NEBIUS_API_KEY in this folder's .env or in your environment.")
+    return token_factory_model(
+        VISION_MODEL,
+        profile=OpenAIModelProfile(
+            supports_inline_system_prompts=False,
+            openai_chat_supports_multiple_system_messages=False,
+        ),
+    )
 
 
 async def check_judge_account() -> None:
@@ -59,8 +64,8 @@ async def check_judge_account() -> None:
     if VISION_MODEL not in {model.id for model in models.data}:
         raise ValueError(f"{VISION_MODEL} is unavailable on this account.")
     source = (
-        "Module 2 code/.env"
-        if dotenv_values(MODULE2_CODE / ".env").get("NEBIUS_API_KEY")
+        "local .env"
+        if dotenv_values(ENV_FILE).get("NEBIUS_API_KEY")
         else "kernel environment"
     )
     print(f"Token Factory model access verified: {VISION_MODEL} (key from {source})")
@@ -74,8 +79,7 @@ def live_judge() -> Agent:
     }
     return Agent(
         judge_model(),
-        output_type=PromptedOutput(Review),
-        instructions=INSTRUCTIONS,
+        output_type=PromptedOutput(Review, template=False),
         model_settings={"temperature": 0, "extra_body": {"response_format": response_format}},
     )
 
@@ -94,7 +98,8 @@ async def review_once(judge: Agent, brief: str, data: bytes, path: Path) -> dict
     try:
         try:
             run = await judge.run(
-                [brief, BinaryContent(data=data, media_type="image/png")], usage=usage
+                [f"{INSTRUCTIONS}\n\n{brief}", BinaryContent(data=data, media_type="image/png")],
+                usage=usage,
             )
             result = {
                 "verdict": run.output.verdict,

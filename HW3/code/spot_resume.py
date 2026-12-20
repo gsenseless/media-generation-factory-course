@@ -45,10 +45,10 @@ class ResumeSummary(BaseModel):
 
 
 def submit_pausing_worker(
-    batch: SpotBatch, label: str, children: list[Order], pause_after: int
+    batch: SpotBatch, label: str, orders: list[Order], pause_after: int
 ) -> str:
     """Submit a worker that waits for cancellation after the requested picture."""
-    if not 0 < pause_after < len(children):
+    if not 0 < pause_after < len(orders):
         raise ValueError("Pause after at least one picture and before the batch finishes.")
     # Rerunning a cell can reuse a worker already paused at its original count.
     checkpoint = batch.folder / f"{label}-pause.txt"
@@ -60,10 +60,14 @@ def submit_pausing_worker(
             raise ValueError(
                 "This Job has a different pause point. Check or cancel the existing Job, then use a new run name."
             ) from None
-    command = f"/app/pause_worker.py /inputs/kids.csv /data/{batch.prefix}/{label} {pause_after} {len(children)}"
-    script = Path(__file__).with_name("pause_worker.py")
+    command = (
+        f"/app/country_worker.py --countries /inputs/countries.csv "
+        f"--step text --step illustration --out /data/{batch.prefix}/{label} "
+        f"--pause-after {pause_after}"
+    )
+    script = Path(__file__).with_name("country_worker.py")
     return batch.submit(
-        label, children, worker_command=command, extra_files=((script, "/app/pause_worker.py"),)
+        label, orders, worker_command=command, extra_files=((script, "/app/country_worker.py"),)
     )
 
 
@@ -138,8 +142,8 @@ def fingerprints(batch: SpotBatch, attempt: str) -> Fingerprints:
         except (OSError, ValueError, SyntaxError) as error:
             print(f"Skipping incomplete picture {key}: {error}")
             continue
-        child_id = key.split("/")[-2]
-        pictures[child_id] = {
+        order_id = key.split("/")[-2]
+        pictures[order_id] = {
             "key": key,
             "sha256": hashlib.sha256(data).hexdigest(),
             "last_modified": obj["LastModified"].isoformat(),

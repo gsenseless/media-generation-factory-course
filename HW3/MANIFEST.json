@@ -2,21 +2,23 @@
   "source_repository": "DataTalksClub/production-ai-agents-for-media-generation",
   "source_revision": "a12fbe62293a0fc88d648f8060575f42887253f6",
   "copied_unchanged": [
-    "03-batch-media-generation-at-scale/code/batch_jobs.py",
-    "03-batch-media-generation-at-scale/code/spot_resume.py",
-    "03-batch-media-generation-at-scale/code/pause_worker.py",
-    "03-batch-media-generation-at-scale/code/batch_costs.py",
-    "03-batch-media-generation-at-scale/code/module2.py",
-    "02-multi-agent-media-workflows/code/agent_utils.py",
     "LICENSE",
     "data/original-kids.csv"
   ],
   "new": [
     "03-batch-media-generation-at-scale/code/nb-homework-travel.ipynb",
+    "code/country_worker.py",
     "data/travel-orders.csv",
     "data/countries.json",
     "README.md",
     "MANIFEST.json"
   ],
-  "changed_course_files": []
+  "changed_course_files": [
+    "03-batch-media-generation-at-scale/code/batch_jobs.py",
+    "03-batch-media-generation-at-scale/code/batch_costs.py",
+    "03-batch-media-generation-at-scale/code/spot_resume.py",
+    "03-batch-media-generation-at-scale/code/pause_worker.py",
+    "03-batch-media-generation-at-scale/code/module2.py",
+    "02-multi-agent-media-workflows/code/agent_utils.py"
+  ]
 }

@@ -2,25 +2,27 @@
 
 ## What you edit
 
-Open `03-batch-media-generation-at-scale/code/nb-homework-travel.ipynb`.
+Open `code/nb-homework-travel.ipynb`.
 Edit ONLY its configuration cell to set your bucket, run ID, current GPU/judge
 prices, global budget/deadline/quality floor and paid execution switch.
+The notebook explains the pricing units, review reserve, and minimum pass rate.
+`GROUP_SIZE` defaults to 25 orders per Job and must be an integer greater than five
+for the interruption exercise. Use a new run ID when changing it.
 The CSV is already prepared. Edit its prompts only if you want a different
 creative direction; use a new run ID if changing inputs after a submission.
 
-Extract into your other repository and preserve these two sibling module folders.
-The stock Module 3 judge imports `agent_utils.py` by this relative layout.
 Use Python 3.12+ in your existing course notebook environment. Dependencies:
 boto3, Pillow, pydantic, pydantic-ai, python-dotenv, and Jupyter.
 The Nebius CLI, bucket credentials and Token Factory key must be configured.
 Set NEBIUS_API_KEY in the environment before starting Jupyter; no keys are included.
-The remote worker runs from the stock course container image, so the local Module 1
-source folder is not needed for this notebook.
+The country worker is injected into the stock course container image and uses its
+image-model functions, so the local Module 1 source folder is not needed.
 
 ## NEW files (not course files)
 
-- `03-batch-media-generation-at-scale/code/nb-homework-travel.ipynb`: one complete
+- `code/nb-homework-travel.ipynb`: one complete
   homework orchestration notebook; paid execution disabled by default.
+- `code/country_worker.py`: country loader and text/illustration worker.
 - `data/travel-orders.csv`: 200 original IDs with prepared travel text, plus
   country_name and audience_type.
 - `data/countries.json`: 67 curated popular travel destinations in selection order,
@@ -32,19 +34,16 @@ source folder is not needed for this notebook.
 
 Source: DataTalksClub/production-ai-agents-for-media-generation, revision a12fbe62293a0fc88d648f8060575f42887253f6.
 
-- `03-batch-media-generation-at-scale/code/batch_jobs.py`
-- `03-batch-media-generation-at-scale/code/spot_resume.py`
-- `03-batch-media-generation-at-scale/code/pause_worker.py`
-- `03-batch-media-generation-at-scale/code/batch_costs.py`
-- `03-batch-media-generation-at-scale/code/module2.py`
-- `02-multi-agent-media-workflows/code/agent_utils.py`
 - `LICENSE`
-- `data/original-kids.csv`: unchanged homework source CSV, retained for reference.
+- `data/original-kids.csv`: optional unchanged homework source CSV, not used by the notebook.
 
 ## CHANGED course files
 
-None. Existing lesson notebooks, run-limits workers and lesson_runs.py are omitted
-because the new notebook does not import them.
+`code/batch_jobs.py`, `code/batch_costs.py`, `code/spot_resume.py`, and
+`code/pause_worker.py` use country orders and the country worker.
+`code/module2.py` and `code/agent_utils.py` adapt the judge for Gemma's
+conversation format. Existing lesson notebooks, run-limits workers and
+lesson_runs.py are omitted.
 
 ## CSV rules
 
@@ -56,15 +55,16 @@ IDs in original CSV order. Thus 66 countries have three rows and the next countr
 has two; this is intentionally a truncated cross join, not balanced global coverage.
 The exact pool is in countries.json. The corrected audience label is `gastro_cuisine`.
 
-Original `id`, `name`, and `age` are preserved. Names/ages are compatibility
-metadata and do not define the travel audience. `wishlist` is replaced by the
-travel visual checklist. `wish`, `greeting`, and `prompt` are added because the
-unmodified worker requires them. The worker ignores country_name/audience_type,
-but their values are already embedded in prompt and used directly by the judge.
+Original IDs are preserved in the prepared CSV; the notebook checks its row count
+and uniqueness but does not compare it with the optional source CSV. The
+country-specific CSV has no child names or ages;
+`visual_checklist` supplies the travel judge's checklist. Country-specific `wish`,
+`greeting`, and `prompt` are retained for the homework's text and illustration
+steps. The custom `load_countries` replaces the homework's literal `load_kids`
+instruction; it is not the stock child-based worker.
 
 The nature/culture/food prompts are generic templates, not verified country-specific
 facts; you can refine individual dishes, landmarks or landscapes in the CSV.
-No tests, builds, dependency installation, or cloud generation were performed.
 Do not report the packaged data as completed homework: your paid run supplies the
 measured answers and summary.json.
 
@@ -79,7 +79,11 @@ not a guaranteed hard cap. The minimum pass rate is checked after each group.
 It saves honest partial results on limits and cancels registered Jobs on errors.
 Never leave a paused Job running; cancellation is essential.
 
-Keep local runs/ receipts and the same RUN_ID to recover after a kernel restart.
+Use a new RUN_ID for the country worker and changed CSV; old child-worker runs
+cannot be resumed with these inputs. Keep local runs/ receipts and the same new
+RUN_ID to recover after a kernel restart.
+Restart the notebook kernel after updating the judge code so its imports reload.
+The deadline still runs from the original submission time when resuming.
 A saved final outcome is reused without submitting again. Errors remain explicit.
 Summary cost includes all attempt-lifetime GPU estimates and recorded review tokens;
 it excludes disk/storage charges. Wall time includes waits and reviews. Fingerprints

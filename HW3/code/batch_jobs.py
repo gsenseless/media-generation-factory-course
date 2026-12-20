@@ -33,7 +33,7 @@ type Order = dict[str, str]
 
 
 class PictureResult(BaseModel):
-    """The outcome of one child's illustration."""
+    """The outcome of one order's illustration."""
 
     id: str
     name: str
@@ -144,23 +144,26 @@ class SpotBatch:
     def submit(
         self,
         label: str,
-        children: list[Order],
+        orders: list[Order],
         *,
         worker_command: str | None = None,
         extra_files: tuple[tuple[Path, str], ...] = (),
+        input_path: str = "/inputs/countries.csv",
     ) -> str:
-        """Submit a CSV to the Module 1 worker or the supplied lesson script."""
+        """Submit a country CSV to the default worker or a supplied script."""
         shard = self.folder / f"{label}.csv"
-        if shard.exists() and read_rows(shard) != children:
+        if shard.exists() and read_rows(shard) != orders:
             raise ValueError(
-                f"{label} already has a different list of children. Use a new run name."
+                f"{label} already has a different list of orders. Use a new run name."
             )
-        write_shard(shard, children)
-        worker_args = worker_command or (
-            f"/app/batch_inference.py --kids /inputs/kids.csv --n {len(children)} "
-            f"--step text --step illustration --out /data/{self.prefix}/{label} "
-            f"--region {self.region} --platform {PLATFORM} --preset {PRESET} --billing preemptible"
-        )
+        write_shard(shard, orders)
+        if worker_command is None:
+            worker_command = (
+                f"/app/country_worker.py --countries {input_path} "
+                f"--step text --step illustration --out /data/{self.prefix}/{label}"
+            )
+            worker = Path(__file__).with_name("country_worker.py")
+            extra_files = (*extra_files, (worker, "/app/country_worker.py"))
         # fmt: off
         request = [
             "ai", "job", "create",
@@ -168,7 +171,7 @@ class SpotBatch:
             "--name", f"{self.run_id}-{label}",
             "--image", self.worker,
             "--container-command", "python",
-            "--args", worker_args,
+            "--args", worker_command,
             "--platform", PLATFORM,
             "--preset", PRESET,
             "--preemptible",
@@ -176,7 +179,7 @@ class SpotBatch:
             "--disk-size", DISK_SIZE,
             "--timeout", JOB_TIMEOUT,
             "--restart-policy", "never",
-            "--inject-file", f"{shard}:/inputs/kids.csv",
+            "--inject-file", f"{shard}:{input_path}",
             "--volume", f"{self.bucket_id}:/data:rw",
         ]
         # fmt: on
@@ -189,9 +192,9 @@ class SpotBatch:
             cli(*request, "--dry-run")
         return submit_once(request, receipt)
 
-    def image(self, label: str, child_id: str) -> Image.Image:
-        """Load one child’s finished illustration from the bucket."""
-        key = f"{self.prefix}/{label}/cards/{child_id}/illustration.png"
+    def image(self, label: str, order_id: str) -> Image.Image:
+        """Load an order's finished illustration from the bucket."""
+        key = f"{self.prefix}/{label}/cards/{order_id}/illustration.png"
         image = read_image(self.s3, self.bucket, key)
         if image is None:
             raise FileNotFoundError(f"s3://{self.bucket}/{key}")
@@ -302,9 +305,9 @@ def collect_batch(
     windows = {}
     for label, group in groups.items():
         for row in group:
-            child_id = row["id"]
-            key = f"{prefix}/{label}/cards/{child_id}/illustration.png"
-            record = {"id": child_id, "name": row["name"], "job_id": jobs[label]}
+            order_id = row["id"]
+            key = f"{prefix}/{label}/cards/{order_id}/illustration.png"
+            record = {"id": order_id, "name": row["country_name"], "job_id": jobs[label]}
             try:
                 image = read_image(s3, bucket, key)
             except (ValueError, OSError) as exc:
@@ -313,7 +316,7 @@ def collect_batch(
                 if image is None:
                     record.update(status="failed", image=None, reason="missing PNG")
                 else:
-                    images[child_id] = image
+                    images[order_id] = image
                     record.update(status="completed", image=f"s3://{bucket}/{key}")
             records.append(record)
         raw = read_object(s3, bucket, f"{prefix}/{label}/metrics_batch.json")
