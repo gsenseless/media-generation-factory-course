@@ -6,5 +6,12 @@ HW1/runs/
 HW1/cities.txt
 HW2/judge-fixtures/
 HW2/out/
-HW3/code/runs/
+HW3/code/runs/*
+!HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/
+HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/*
+!HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/nebiusbucket/
+HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/nebiusbucket/*
+!HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/nebiusbucket/travel-homework-200-3/
+HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/nebiusbucket/travel-homework-200-3/*
+!HW3/code/runs/project-e00cjbs3pr0055n8vewyd2/nebiusbucket/travel-homework-200-3/summary.json
 HW3/tests/
